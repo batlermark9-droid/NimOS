@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NimOS: a fast, minimal Linux built on Arch</title>
+<meta name="description" content="NimOS is a fast, minimal Arch-based Linux distro with a guided installer, the nim-* tools, the AUR, NVIDIA drivers and seven desktops.">
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231793d1'/><text x='16' y='22' font-family='monospace' font-weight='800' font-size='17' fill='white' text-anchor='middle'>N</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="bg-grid"></div><div class="bg-glow"></div>
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="brand" href="./"><span class="brand-mark">N</span> NimOS</a>
+    <button class="nav-toggle" aria-label="Menu" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#desktops">Desktops</a>
+      <a href="#install">Install</a>
+      <a href="#tools">nim tools</a>
+      <a href="forum.html">Forum</a>
+      <a href="https://github.com/batlermark9-droid/NimOS">GitHub ↗</a>
+    </div>
+  </div>
+</nav>
+
+<header class="wrap hero">
+  <div>
+    <span class="pill"><b>v1.0.0</b> Rolling release on Arch Linux</span>
+    <h1>Arch power.<br><span class="grad">Zero hassle.</span></h1>
+    <p class="lead">NimOS is a fast, minimal Linux built on Arch. You get a live USB, a guided installer that checks everything before it touches your disk, and the <code>nim-*</code> tools for daily use.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="#download">Get NimOS ↓</a>
+      <a class="btn" href="forum.html">Join the forum →</a>
+    </div>
+    <div class="hero-meta"><span>pacman + AUR</span><span>NVIDIA RTX 20–50</span><span>7 desktops</span></div>
+  </div>
+
+  <div class="term" aria-label="NimOS terminal demo">
+    <div class="term-bar"><i></i><i></i><i></i><span>nim@nimos: ~</span></div>
+    <div class="term-body" id="term"></div>
+  </div>
+</header>
+
+<section id="features" class="wrap">
+  <div class="eyebrow">// why nimos</div>
+  <h2 class="reveal">Everything Arch gives you, ready to go</h2>
+  <p class="sub reveal">Same packages, same speed, same rolling updates as Arch, with the setup work already done.</p>
+  <div class="grid g3">
+    <div class="card reveal"><div class="ico">⚡</div><h3>Fast and minimal</h3><p>Starts from Arch's official releng profile. You install only what you pick, so nothing extra runs in the background.</p></div>
+    <div class="card reveal"><div class="ico">✓</div><h3>Safe installer</h3><p><code>nim-install</code> checks that every package exists before it erases anything, then checks the boot files before telling you to reboot.</p></div>
+    <div class="card reveal"><div class="ico">⟲</div><h3>Rollback points</h3><p><code>nim-update</code> and <code>nim-pkg</code> save a snapshot of your package list before every change.</p></div>
+    <div class="card reveal"><div class="ico">◆</div><h3>NVIDIA built in</h3><p>NVIDIA's own driver for RTX 20 series and newer, including RTX 50. Use <code>prime-run</code> to run a program on the NVIDIA GPU of a two-GPU laptop.</p></div>
+    <div class="card reveal"><div class="ico">A</div><h3>Full AUR access</h3><p>Run <code>nim-aur</code> once to set up yay, then install Google Chrome and thousands of other AUR packages.</p></div>
+    <div class="card reveal"><div class="ico">&gt;_</div><h3>Fish shell + fastfetch</h3><p>Fish is the default shell, with a ready-made prompt, fastfetch on login and <code>nim-dash</code> for common tasks.</p></div>
+  </div>
+</section>
+
+<section id="desktops" class="wrap">
+  <div class="eyebrow">// your desktop, your call</div>
+  <h2 class="reveal">Seven desktops, one command</h2>
+  <p class="sub reveal">Pick one during install, then switch whenever you want with <code>nim-desktop</code>.</p>
+  <div class="de-tabs" id="deTabs"></div>
+  <div class="de-panel">
+    <div class="de-preview" id="dePreview"></div>
+    <div class="card de-info" id="deInfo"></div>
+  </div>
+</section>
+
+<section id="install" class="wrap">
+  <div class="eyebrow">// from download to desktop</div>
+  <h2 class="reveal">Install in four steps</h2>
+  <p class="sub reveal">If you can boot from a USB stick, you can install NimOS.</p>
+  <div class="steps">
+    <div class="step reveal"><div><h3>Get the ISO</h3><p>Download the latest build below, or build it yourself on GitHub Actions or on any Arch machine.</p><div class="code"><code>sudo bash mkarchiso/build-iso.sh</code><button class="copy">copy</button></div></div></div>
+    <div class="step reveal"><div><h3>Write it to a USB stick</h3><p>In <b>Rufus</b>, choose <b>DD Image mode</b> when asked. <b>Balena Etcher</b> works too and always writes the image exactly.</p></div></div>
+    <div class="step reveal"><div><h3>Boot it</h3><p>Boot from the USB stick (the boot menu key is usually F12, Esc or F2). If it won't boot, turn Secure Boot off in your firmware settings. You start at a root prompt automatically.</p></div></div>
+    <div class="step reveal"><div><h3>Connect and install</h3><p>Connect to Wi-Fi, then run the guided installer. It asks for your disk, user, timezone, keyboard, desktop and GPU driver.</p><div class="code"><code>nmtui &amp;&amp; nim-install</code><button class="copy">copy</button></div></div></div>
+  </div>
+</section>
+
+<section id="tools" class="wrap">
+  <div class="eyebrow">// the nim toolkit</div>
+  <h2 class="reveal">Commands you'll actually use</h2>
+  <p class="sub reveal">Short wrappers around pacman and system tools, with clear messages and logs.</p>
+  <table class="cmds reveal">
+    <tr><td>nim-pkg install &lt;name&gt;</td><td>Install a package with pacman, saving a rollback point first.</td></tr>
+    <tr><td>nim-aur</td><td>Set up the AUR, then run <code>yay -S google-chrome</code> or any other AUR package.</td></tr>
+    <tr><td>nim-desktop [de]</td><td>Install or switch your desktop environment.</td></tr>
+    <tr><td>nim-desktop gpu</td><td>Show your graphics hardware, the driver in use and the NVIDIA status.</td></tr>
+    <tr><td>nim-update</td><td>Update everything, saving a rollback point first.</td></tr>
+    <tr><td>nim-info · nim-dash</td><td>System info dashboard and an interactive menu.</td></tr>
+    <tr><td>nim-cache</td><td>RAM cache for faster builds and temporary files. Set the size in <code>/etc/nim/nim.conf</code>.</td></tr>
+    <tr><td>prime-run &lt;program&gt;</td><td>Run a program on the NVIDIA GPU of a laptop with two GPUs.</td></tr>
+  </table>
+</section>
+
+<section id="download" class="wrap">
+  <div class="dl reveal">
+    <div>
+      <div class="eyebrow">// download</div>
+      <h2>Get NimOS 1.0.0</h2>
+      <p class="sub" style="margin-bottom:24px">A live USB image for 64-bit PCs with UEFI or legacy BIOS. Backup installer: <code>archinstall</code>.</p>
+      <div class="cta" style="margin-top:0">
+        <a class="btn btn-primary" href="https://github.com/batlermark9-droid/NimOS/releases">Download ISO</a>
+        <a class="btn" href="https://github.com/batlermark9-droid/NimOS">Source on GitHub</a>
+      </div>
+    </div>
+    <dl class="spec">
+      <dt>Base</dt><dd>Arch Linux (rolling)</dd>
+      <dt>Version</dt><dd>1.0.0</dd>
+      <dt>Arch</dt><dd>x86_64</dd>
+      <dt>Shell</dt><dd>fish</dd>
+      <dt>Packages</dt><dd>pacman, yay (AUR)</dd>
+      <dt>GPU</dt><dd>NVIDIA RTX 20–50, AMD, Intel</dd>
+      <dt>Needs</dt><dd>4 GB USB stick, internet to install</dd>
+    </dl>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div><span class="brand"><span class="brand-mark">N</span> NimOS</span><p style="margin:10px 0 0">A fast, minimal Linux built on Arch. Not affiliated with Arch Linux.</p></div>
+    <div style="display:flex;gap:22px;align-items:center"><a href="forum.html">Forum</a><a href="#install">Install guide</a><a href="https://github.com/batlermark9-droid/NimOS">GitHub</a></div>
+  </div>
+</footer>
+
+<script src="assets/site.js"></script>
+</body>
+</html>
