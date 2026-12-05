@@ -1,0 +1,13 @@
+# Added on top of Arch's official "releng" live profile (one per line)
+networkmanager
+wpa_supplicant
+pciutils
+curl
+dialog
+bc
+jq
+fastfetch
+btop
+htop
+neovim
+git

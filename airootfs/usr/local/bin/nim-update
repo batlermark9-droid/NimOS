@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# nim-update: update NimOS (pacman -Syu) with a saved rollback point and a reboot hint
+set -euo pipefail
+CYAN='\033[0;36m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BOLD='\033[1m'; RESET='\033[0m'
+
+if [[ $EUID -ne 0 ]]; then exec sudo "$0" "$@"; fi
+
+running="$(uname -r)"
+echo -e "${CYAN}${BOLD}nim-update${RESET} Checking for updates..."
+pacman -Sy >/dev/null
+count="$(pacman -Qu 2>/dev/null | wc -l)"
+if [[ $count -eq 0 ]]; then echo -e "${GREEN}✓${RESET} Already up to date."; exit 0; fi
+pacman -Qu | head -25 || true
+[[ $count -gt 25 ]] && echo "  ...and $((count - 25)) more"
+echo
+read -r -p "Upgrade $count package(s)? [Y/n] " yn
+[[ "${yn,,}" == n ]] && { echo "Cancelled."; exit 0; }
+
+mkdir -p /var/lib/nim/pkg-history
+pacman -Qqe | sort > "/var/lib/nim/pkg-history/pre-upgrade-$(date +%s).list"
+
+pacman -Su
+paccache -rk2 >/dev/null 2>&1 || true
+
+# kernel updated? the running kernel's modules are gone once it is replaced
+if [[ ! -d "/usr/lib/modules/$running" ]]; then
+    echo -e "${YELLOW}⚠${RESET}  The kernel was updated. Reboot soon:  reboot"
+fi
+orph="$(pacman -Qdtq 2>/dev/null || true)"
+[[ -n $orph ]] && echo -e "  Unused packages you can remove:  nim-pkg remove $(echo "$orph" | tr '\n' ' ')"
+echo -e "${GREEN}✓${RESET} Done."

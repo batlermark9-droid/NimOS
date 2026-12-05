@@ -1,0 +1,279 @@
+#!/usr/bin/env bash
+# nim-install: install NimOS (Arch Linux based) from the live USB onto this machine's disk.
+# UEFI: GPT + 1 GiB EFI partition (systemd-boot) + ext4 root.  BIOS: GPT + GRUB.
+# Needs internet (packages come from the Arch mirrors). Checks everything BEFORE it erases the disk.
+set -Eeuo pipefail
+
+MNT=/mnt
+# shellcheck disable=SC1091
+source /usr/local/lib/nimos/nim-common.sh
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'
+BOLD='\033[1m'; RESET='\033[0m'
+info() { echo -e "${CYAN}nim-install${RESET} $*"; }
+ok()   { echo -e "${GREEN}✓${RESET} $*"; }
+warn() { echo -e "${YELLOW}!${RESET} $*"; }
+die()  { echo -e "${RED}✗${RESET} $*" >&2; exit 1; }
+step() { echo; echo -e "${BOLD}${CYAN}[$1/7]${RESET} ${BOLD}$2${RESET}"; }
+
+# Never fail silently: say exactly where it stopped
+trap 'rc=$?; echo -e "\n${RED}✗ Installer stopped at line ${LINENO}:${RESET} ${BASH_COMMAND} (exit ${rc})" >&2; echo "  Fix the cause and run nim-install again, or use the official installer: archinstall" >&2' ERR
+
+[[ $EUID -eq 0 ]] || die "Run as root. (On the live USB you are already root.)"
+[[ -d /run/archiso ]] || die "This only runs from the NimOS live USB."
+for c in pacstrap genfstab arch-chroot sgdisk mkfs.fat mkfs.ext4 lsblk blkid lspci; do
+    command -v "$c" >/dev/null || die "Missing tool: $c"
+done
+
+echo
+echo -e "${BOLD}${CYAN}NimOS installer${RESET}  (Arch Linux based)"
+if [[ -d /sys/firmware/efi/efivars ]]; then UEFI=1; info "Firmware: UEFI (GPT + systemd-boot)"
+else UEFI=0; info "Firmware: legacy BIOS (GPT + GRUB)"; fi
+
+# ───────────── 1. network ─────────────
+step 1 "Checking internet"
+have_net() { curl -fsS -m 6 -o /dev/null https://archlinux.org 2>/dev/null; }
+until have_net; do
+    warn "No internet connection. Installation downloads packages, so you need one."
+    echo "  1) Connect to Wi-Fi / network (opens nmtui)"
+    echo "  2) Try again"
+    echo "  3) Quit"
+    read -rp "Choice [1]: " n
+    case "${n:-1}" in
+        1) nmtui || true ;;
+        2) ;;
+        *) exit 1 ;;
+    esac
+done
+ok "Online."
+timedatectl set-ntp true >/dev/null 2>&1 || true
+# the live system sets up its package keyring in the background after boot
+for _ in $(seq 1 60); do systemctl is-active --quiet pacman-init.service && break; sleep 1; done
+
+# ───────────── 2. questions ─────────────
+step 2 "Your choices"
+
+# target disk (never the USB we booted from)
+usb_src="$(findmnt -no SOURCE /run/archiso/bootmnt 2>/dev/null || true)"
+usb_disk=""
+if [[ -n $usb_src ]]; then
+    pk="$(lsblk -no PKNAME "$usb_src" 2>/dev/null | head -1 || true)"
+    usb_disk="${pk:+/dev/$pk}"
+fi
+disks=(); labels=()
+while read -r name size; do
+    [[ $name == "$usb_disk" || $name == /dev/zram* ]] && continue
+    model="$(lsblk -dno MODEL "$name" 2>/dev/null | sed 's/ *$//')"
+    disks+=("$name"); labels+=("$(printf '%-14s %8s  %s' "$name" "$size" "$model")")
+done < <(lsblk -dnp -o NAME,SIZE -e 1,7,11)
+[[ ${#disks[@]} -gt 0 ]] || die "No installable disks found."
+echo "Disks:"
+for i in "${!disks[@]}"; do echo "  $((i+1))) ${labels[$i]}"; done
+read -rp "Install to which disk number? " pick
+[[ $pick =~ ^[0-9]+$ ]] && (( pick >= 1 && pick <= ${#disks[@]} )) || die "Invalid choice."
+DISK="${disks[$((pick-1))]}"
+
+read -rp "Hostname [nimos]: " HOSTNAME_IN; HOSTNAME_IN="${HOSTNAME_IN:-nimos}"
+read -rp "Username [nim]: " USERNAME;      USERNAME="${USERNAME:-nim}"
+[[ $USERNAME =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Bad username (lowercase letters, digits, - and _)."
+while true; do
+    read -rsp "Password for $USERNAME: " PW1; echo
+    read -rsp "Repeat password: " PW2; echo
+    [[ -n $PW1 && $PW1 == "$PW2" ]] && break
+    warn "Empty or not matching. Try again."
+done
+read -rsp "Root password (blank = lock root, use sudo): " ROOTPW; echo
+
+while true; do
+    read -rp "Timezone, e.g. America/New_York [UTC]: " TZ_IN; TZ_IN="${TZ_IN:-UTC}"
+    [[ -f /usr/share/zoneinfo/$TZ_IN ]] && break
+    warn "Unknown timezone. Look at /usr/share/zoneinfo (Region/City)."
+done
+keymaps="$(localectl list-keymaps 2>/dev/null || true)"
+while true; do
+    read -rp "Keyboard layout [us]: " KB_IN; KB_IN="${KB_IN:-us}"
+    grep -qx "$KB_IN" <<<"$keymaps" && break
+    warn "Unknown layout. Common: us uk de fr es it (full list: localectl list-keymaps)."
+done
+
+echo
+echo "Desktop environment:"
+des=(xfce plasma gnome lxqt mate cinnamon sway none)
+for i in "${!des[@]}"; do echo "  $((i+1))) $(desktop_label "${des[$i]}")"; done
+read -rp "Choice [1 = XFCE]: " dpick
+[[ ${dpick:-1} =~ ^[1-8]$ ]] || dpick=1
+DE="${des[$((${dpick:-1}-1))]}"
+
+gpu_detect
+echo
+echo "Graphics detected:"; echo "${GPU_LIST:-  (none)}"
+USE_NVIDIA=0
+if [[ $GPU_NVIDIA -eq 1 ]]; then
+    read -rp "Install the NVIDIA driver (nvidia-open, GTX 16 / RTX 20 series or newer)? [Y/n]: " yn
+    [[ ${yn,,} == n ]] || USE_NVIDIA=1
+fi
+read -rp "Enable SSH server (remote login)? [y/N]: " SSH_IN
+
+# ───────────── package list ─────────────
+PKGS=(base linux linux-firmware amd-ucode intel-ucode
+      base-devel git sudo networkmanager wpa_supplicant bluez bluez-utils
+      pipewire pipewire-alsa pipewire-pulse wireplumber
+      man-db man-pages nano neovim fish bash-completion htop btop fastfetch dialog bc jq
+      curl wget rsync openssh pciutils usbutils dosfstools e2fsprogs exfatprogs ntfs-3g
+      efibootmgr zram-generator pacman-contrib reflector xdg-user-dirs xdg-utils
+      noto-fonts noto-fonts-emoji ttf-dejavu firefox chromium fzf ncdu ripgrep fd unzip zip tmux lm_sensors smartmontools)
+[[ $UEFI -eq 0 ]] && PKGS+=(grub)
+PKGS+=(mesa)
+[[ $GPU_AMD -eq 1 ]]   && PKGS+=(vulkan-radeon)
+[[ $GPU_INTEL -eq 1 ]] && PKGS+=(vulkan-intel intel-media-driver)
+[[ $USE_NVIDIA -eq 1 ]] && PKGS+=(nvidia-open nvidia-utils nvidia-settings nvidia-prime egl-wayland)
+# shellcheck disable=SC2207
+PKGS+=($(desktop_pkgs "$DE"))
+
+# ───────────── 3. check the package list BEFORE touching the disk ─────────────
+step 3 "Checking packages (nothing erased yet)"
+pacman -Sy --noconfirm >/dev/null
+if ! chk="$(pacman -Sp "${PKGS[@]}" 2>&1 >/dev/null)"; then
+    die "Package check failed, so nothing was changed:
+$chk"
+fi
+ok "All ${#PKGS[@]} packages found."
+
+echo
+echo -e "${RED}${BOLD}ALL DATA ON ${DISK} WILL BE ERASED.${RESET}"
+lsblk -po NAME,SIZE,FSTYPE,LABEL "$DISK" || true
+echo "  Host: $HOSTNAME_IN   User: $USERNAME   Desktop: $DE   NVIDIA driver: $([[ $USE_NVIDIA -eq 1 ]] && echo yes || echo no)"
+read -rp "Type the disk name (${DISK}) to confirm: " confirm
+[[ $confirm == "$DISK" ]] || die "Not confirmed. Nothing was changed."
+
+# ───────────── 4. partition ─────────────
+step 4 "Partitioning ${DISK}"
+umount -R "$MNT" 2>/dev/null || true
+part() { case "$1" in *[0-9]) echo "${1}p${2}" ;; *) echo "${1}${2}" ;; esac; }
+swapoff -a 2>/dev/null || true
+wipefs -af "$DISK" >/dev/null
+sgdisk --zap-all "$DISK" >/dev/null
+if [[ $UEFI -eq 1 ]]; then
+    sgdisk -n1:0:+1G -t1:ef00 -c1:ESP -n2:0:0 -t2:8300 -c2:nimos-root "$DISK" >/dev/null
+    P_ESP="$(part "$DISK" 1)"; P_ROOT="$(part "$DISK" 2)"
+else
+    sgdisk -n1:0:+1M -t1:ef02 -c1:bios-boot -n2:0:0 -t2:8300 -c2:nimos-root "$DISK" >/dev/null
+    P_ROOT="$(part "$DISK" 2)"
+fi
+partprobe "$DISK" 2>/dev/null || true
+udevadm settle
+sleep 1
+[[ $UEFI -eq 1 ]] && mkfs.fat -F32 -n NIMBOOT "$P_ESP" >/dev/null
+mkfs.ext4 -F -L nimos "$P_ROOT" >/dev/null
+mount "$P_ROOT" "$MNT"
+[[ $UEFI -eq 1 ]] && mount --mkdir "$P_ESP" "$MNT/boot"
+ok "Disk ready."
+
+# ───────────── 5. install packages ─────────────
+step 5 "Installing NimOS (downloads packages, this takes a while)"
+pacstrap -K "$MNT" "${PKGS[@]}"
+genfstab -U "$MNT" >> "$MNT/etc/fstab"
+sed -i 's/fmask=0022,dmask=0022/fmask=0077,dmask=0077/' "$MNT/etc/fstab"
+ok "Packages installed."
+
+# ───────────── 6. configure ─────────────
+step 6 "Configuring"
+chroot_run() { arch-chroot "$MNT" "$@"; }
+
+ln -sf "/usr/share/zoneinfo/$TZ_IN" "$MNT/etc/localtime"
+chroot_run hwclock --systohc || warn "Could not set the hardware clock (not fatal)."
+sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' "$MNT/etc/locale.gen"
+chroot_run locale-gen >/dev/null
+echo "LANG=en_US.UTF-8" > "$MNT/etc/locale.conf"
+echo "KEYMAP=$KB_IN" > "$MNT/etc/vconsole.conf"
+echo "$HOSTNAME_IN" > "$MNT/etc/hostname"
+printf '127.0.0.1\tlocalhost\n::1\t\tlocalhost\n127.0.1.1\t%s\n' "$HOSTNAME_IN" > "$MNT/etc/hosts"
+
+# NimOS tools, config and branding
+install -d "$MNT/usr/local/bin" "$MNT/usr/local/lib/nimos" "$MNT/etc/nim" "$MNT/etc/fastfetch" "$MNT/etc/fish/conf.d" "$MNT/etc/profile.d"
+for f in /usr/local/bin/nim-*; do
+    [[ "$(basename "$f")" == nim-install ]] && continue
+    install -m 0755 "$f" "$MNT/usr/local/bin/"
+done
+install -m 0644 /usr/local/lib/nimos/nim-common.sh "$MNT/usr/local/lib/nimos/"
+cp -a /etc/nim/. "$MNT/etc/nim/"
+install -m 0644 /etc/fastfetch/config.jsonc "$MNT/etc/fastfetch/"
+install -m 0644 /etc/fish/conf.d/nimos.fish "$MNT/etc/fish/conf.d/"
+install -m 0644 /etc/profile.d/nim.sh "$MNT/etc/profile.d/"
+install -m 0644 /usr/local/share/nimos/motd "$MNT/etc/motd"
+rm -f "$MNT/etc/os-release"
+install -m 0644 /usr/local/share/nimos/os-release "$MNT/etc/os-release"
+
+# Users
+chroot_run useradd -m -G wheel,audio,video,input,storage,optical -s /usr/bin/fish "$USERNAME"
+printf '%s:%s\n' "$USERNAME" "$PW1" | chroot_run chpasswd
+if [[ -n $ROOTPW ]]; then printf 'root:%s\n' "$ROOTPW" | chroot_run chpasswd
+else chroot_run passwd -l root >/dev/null; info "Root login locked. Use sudo as $USERNAME."; fi
+echo '%wheel ALL=(ALL:ALL) ALL' > "$MNT/etc/sudoers.d/10-wheel"
+chmod 440 "$MNT/etc/sudoers.d/10-wheel"
+
+# pacman comfort + RAM-compressed swap
+sed -i 's/^#Color/Color/; s/^#ParallelDownloads.*/ParallelDownloads = 5/' "$MNT/etc/pacman.conf"
+printf '[zram0]\nzram-size = min(ram / 2, 8192)\ncompression-algorithm = zstd\n' > "$MNT/etc/systemd/zram-generator.conf"
+
+# Services
+svcs=(NetworkManager systemd-timesyncd bluetooth fstrim.timer paccache.timer)
+[[ ${SSH_IN,,} == y ]] && svcs+=(sshd)
+dm="$(desktop_dm "$DE")"
+[[ -n $dm ]] && svcs+=("$dm")
+chroot_run systemctl enable "${svcs[@]}" >/dev/null 2>&1
+desktop_extra_config "$DE" "$MNT"
+# no passwords over SSH
+if [[ ${SSH_IN,,} == y ]]; then
+    mkdir -p "$MNT/etc/ssh/sshd_config.d"
+    printf 'PermitRootLogin no\nPasswordAuthentication no\n' > "$MNT/etc/ssh/sshd_config.d/10-nimos.conf"
+    info "SSH is key-only: put your public key in ~/.ssh/authorized_keys"
+fi
+
+# Bootloader
+ROOT_UUID="$(blkid -s UUID -o value "$P_ROOT")"
+EXTRA=""; [[ $USE_NVIDIA -eq 1 ]] && EXTRA=" nvidia-drm.modeset=1"
+if [[ $UEFI -eq 1 ]]; then
+    chroot_run bootctl --esp-path=/boot install >/dev/null
+    printf 'default nimos.conf\ntimeout 3\nconsole-mode max\neditor no\n' > "$MNT/boot/loader/loader.conf"
+    mkdir -p "$MNT/boot/loader/entries"
+    for kind in "" "-fallback"; do
+        cat > "$MNT/boot/loader/entries/nimos${kind}.conf" <<EOF
+title   NimOS${kind:+ (fallback)}
+linux   /vmlinuz-linux
+initrd  /amd-ucode.img
+initrd  /intel-ucode.img
+initrd  /initramfs-linux${kind}.img
+options root=UUID=${ROOT_UUID} rw${EXTRA}
+EOF
+    done
+else
+    chroot_run grub-install --target=i386-pc "$DISK" >/dev/null
+    [[ -n $EXTRA ]] && sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"/&${EXTRA# } /" "$MNT/etc/default/grub"
+    chroot_run grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
+fi
+
+# ───────────── 7. verify (so you never reboot into a broken install) ─────────────
+step 7 "Verifying the install"
+need=("$MNT/boot/vmlinuz-linux" "$MNT/boot/initramfs-linux.img" "$MNT/etc/fstab")
+if [[ $UEFI -eq 1 ]]; then
+    need+=("$MNT/boot/loader/loader.conf" "$MNT/boot/loader/entries/nimos.conf" "$MNT/boot/EFI/systemd/systemd-bootx64.efi")
+else
+    need+=("$MNT/boot/grub/grub.cfg")
+fi
+bad=0
+for f in "${need[@]}"; do
+    if [[ -s $f ]]; then ok "${f#"$MNT"}"; else warn "MISSING: ${f#"$MNT"}"; bad=1; fi
+done
+[[ $bad -eq 0 ]] || die "Some boot files are missing, so don't reboot yet. Send me this screen."
+grep -q "$ROOT_UUID" "$MNT/etc/fstab" || die "fstab does not mention the root partition."
+
+sync
+umount -R "$MNT"
+echo
+ok "NimOS is installed on ${DISK}."
+echo
+echo -e "  ${BOLD}Next:${RESET} run ${BOLD}poweroff${RESET}, unplug the USB stick, power on."
+echo    "  Log in as ${USERNAME}.  Wi-Fi: nmtui   Dashboard: nim-dash   Chrome: nim-aur"
+[[ $USE_NVIDIA -eq 1 ]] && echo "  NVIDIA: run a program on the GPU with  prime-run <program>   (check: nim-desktop gpu)"
+echo

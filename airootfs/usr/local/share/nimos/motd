@@ -1,0 +1,18 @@
+
+  ███╗   ██╗██╗███╗   ███╗ ██████╗ ███████╗
+  ████╗  ██║██║████╗ ████║██╔═══██╗██╔════╝
+  ██╔██╗ ██║██║██╔████╔██║██║   ██║███████╗
+  ██║╚██╗██║██║██║╚██╔╝██║██║   ██║╚════██║
+  ██║ ╚████║██║██║ ╚═╝ ██║╚██████╔╝███████║
+  ╚═╝  ╚═══╝╚═╝╚═╝     ╚═╝ ╚═════╝ ╚══════╝
+
+  NimOS 1.0.0  |  Based on Arch Linux
+
+  Quick commands:
+    nim-info     System dashboard
+    nim-dash     Interactive menu
+    nim-pkg      Packages (pacman wrapper)
+    nim-desktop  Install / switch desktop, `nim-desktop gpu` shows graphics
+    nim-aur      Set up the AUR (Google Chrome etc.)
+    nim-update   Update everything
+

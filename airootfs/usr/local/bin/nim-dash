@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# nim-dash — NimOS TUI dashboard (whiptail/dialog based)
+set -euo pipefail
+
+# Prefer whiptail, fall back to dialog
+if command -v whiptail &>/dev/null; then
+    TUI=whiptail
+elif command -v dialog &>/dev/null; then
+    TUI=dialog
+else
+    echo "nim-dash requires whiptail or dialog. Install: nim-pkg install dialog"
+    exit 1
+fi
+
+H=24 W=78
+TITLE="NimOS Dashboard v1.0"
+
+# ─────────────── helpers ───────────────────────
+get_sysinfo() {
+    local mem_total mem_avail mem_pct cpu_idle cpu_pct
+    mem_total=$(grep "MemTotal"     /proc/meminfo | awk '{print $2}')
+    mem_avail=$(grep "MemAvailable" /proc/meminfo | awk '{print $2}')
+    mem_pct=$(( (mem_total - mem_avail) * 100 / mem_total ))
+    cpu_idle=$(vmstat 1 1 2>/dev/null | tail -1 | awk '{print $15}' || echo 0)
+    cpu_pct=$(( 100 - ${cpu_idle:-0} ))
+    local disk_pct; disk_pct=$(df / | tail -1 | awk '{print $5}' | tr -d '%')
+    local uptime_str; uptime_str=$(uptime -p 2>/dev/null | sed 's/up //' || echo "?")
+    local ip; ip=$(ip route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[\d.]+' | head -1 || echo "offline")
+    local pkgs; pkgs=$(pacman -Qq 2>/dev/null | wc -l)
+
+    echo "CPU: ${cpu_pct}%  |  RAM: ${mem_pct}%  |  Disk /: ${disk_pct}%  |  IP: ${ip}  |  Pkgs: ${pkgs}  |  Up: ${uptime_str}"
+}
+
+make_ram_bar() {
+    local mem_total mem_avail mem_used mem_pct
+    mem_total=$(grep "MemTotal"     /proc/meminfo | awk '{print $2}')
+    mem_avail=$(grep "MemAvailable" /proc/meminfo | awk '{print $2}')
+    mem_used=$(( mem_total - mem_avail ))
+    mem_pct=$(( mem_used * 100 / mem_total ))
+    local mem_used_mb=$(( mem_used  / 1024 ))
+    local mem_total_mb=$(( mem_total / 1024 ))
+    echo "${mem_pct}% (${mem_used_mb}MB / ${mem_total_mb}MB)"
+}
+
+# ─────────────── menus ────────────────────────
+
+menu_packages() {
+    local choice
+    choice=$($TUI --title "Package Manager" --menu "" $H $W 8 \
+        "1" "Install a package" \
+        "2" "Remove a package" \
+        "3" "Search packages" \
+        "4" "Update package index" \
+        "5" "Upgrade all packages" \
+        "6" "List installed packages" \
+        "7" "Package history log" \
+        "8" "Back" \
+        3>&1 1>&2 2>&3) || return
+
+    case "${choice}" in
+        1)
+            local pkg; pkg=$($TUI --title "Install Package" --inputbox \
+                "Enter package name(s) to install:" 8 50 "" 3>&1 1>&2 2>&3) || return
+            [[ -n "${pkg}" ]] || return
+            clear; sudo nim-pkg install ${pkg}; read -r -p "Press Enter..."
+            ;;
+        2)
+            local pkg; pkg=$($TUI --title "Remove Package" --inputbox \
+                "Enter package name(s) to remove:" 8 50 "" 3>&1 1>&2 2>&3) || return
+            [[ -n "${pkg}" ]] || return
+            clear; sudo nim-pkg remove ${pkg}; read -r -p "Press Enter..."
+            ;;
+        3)
+            local query; query=$($TUI --title "Search Packages" --inputbox \
+                "Search query:" 8 50 "" 3>&1 1>&2 2>&3) || return
+            clear; nim-pkg search "${query}"; read -r -p "Press Enter..."
+            ;;
+        4) clear; sudo nim-pkg update; read -r -p "Press Enter..." ;;
+        5)
+            $TUI --title "Upgrade All" --yesno \
+                "Upgrade all installed packages?" 8 40 || return
+            clear; sudo nim-pkg upgrade; read -r -p "Press Enter..."
+            ;;
+        6)
+            local list; list=$(nim-pkg list 2>/dev/null | head -100)
+            $TUI --title "Installed Packages" --scrolltext --msgbox "${list}" $H $W
+            ;;
+        7)
+            local log; log=$(tail -40 /var/log/nim/pkg.log 2>/dev/null || echo "No log yet.")
+            $TUI --title "Package Log" --scrolltext --msgbox "${log}" $H $W
+            ;;
+    esac
+    menu_packages
+}
+
+menu_cache() {
+    local cache_status; cache_status=$(nim-cache status 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g')
+    local choice
+    choice=$($TUI --title "RAM Cache" --menu \
+        "${cache_status}" $H $W 5 \
+        "1" "Mount RAM cache" \
+        "2" "Unmount RAM cache" \
+        "3" "Bind a directory to RAM" \
+        "4" "Sync all back to disk" \
+        "5" "Back" \
+        3>&1 1>&2 2>&3) || return
+
+    case "${choice}" in
+        1) clear; sudo nim-cache mount; read -r -p "Press Enter..." ;;
+        2) clear; sudo nim-cache umount; read -r -p "Press Enter..." ;;
+        3)
+            local path; path=$($TUI --title "Bind to RAM" --inputbox \
+                "Enter directory path to cache in RAM:" 8 60 "/var/www" 3>&1 1>&2 2>&3) || return
+            clear; sudo nim-cache bind "${path}"; read -r -p "Press Enter..."
+            ;;
+        4) clear; sudo nim-cache sync; read -r -p "Press Enter..." ;;
+    esac
+    menu_cache
+}
+
+menu_rollback() {
+    $TUI --title "Rollback" --yesno "Undo the last package install/remove?" 8 50 || return
+    clear; sudo nim-pkg rollback; read -r -p "Press Enter..."
+}
+
+menu_monitor() {
+    local choice
+    choice=$($TUI --title "System Monitor" --menu "" $H $W 5 \
+        "1" "btop  (full process monitor)" \
+        "2" "htop  (process tree)" \
+        "3" "iotop (I/O monitor)" \
+        "4" "Network connections" \
+        "5" "Back" \
+        3>&1 1>&2 2>&3) || return
+
+    case "${choice}" in
+        1) clear; btop || { echo "Install: nim-pkg install btop"; read -r -p "Press Enter..."; } ;;
+        2) clear; htop || { echo "Install: nim-pkg install htop"; read -r -p "Press Enter..."; } ;;
+        3) clear; sudo iotop -o 2>/dev/null || { echo "Install: nim-pkg install iotop"; read -r -p "Press Enter..."; } ;;
+        4)
+            local net; net=$(ss -tuln 2>/dev/null || netstat -tuln 2>/dev/null)
+            $TUI --title "Network Connections" --scrolltext --msgbox "${net}" $H $W
+            ;;
+    esac
+    menu_monitor
+}
+
+menu_system() {
+    local choice
+    choice=$($TUI --title "System" --menu "" $H $W 6 \
+        "1" "System info" \
+        "2" "Disk usage (ncdu)" \
+        "3" "File manager (ranger)" \
+        "4" "Reboot" \
+        "5" "Shutdown" \
+        "6" "Back" \
+        3>&1 1>&2 2>&3) || return
+
+    case "${choice}" in
+        1) clear; nim-info; read -r -p "Press Enter..." ;;
+        2) clear; sudo ncdu / || { echo "Install: nim-pkg install ncdu"; read -r -p "Press Enter..."; } ;;
+        3) clear; ranger || { echo "Install: nim-pkg install ranger"; read -r -p "Press Enter..."; } ;;
+        4)
+            $TUI --title "Reboot" --yesno "Reboot the system?" 7 30 || return
+            sudo reboot
+            ;;
+        5)
+            $TUI --title "Shutdown" --yesno "Shutdown the system?" 7 30 || return
+            sudo poweroff
+            ;;
+    esac
+    menu_system
+}
+
+# ─────────────── main menu ─────────────────────
+main_menu() {
+    while true; do
+        local sysinfo; sysinfo=$(get_sysinfo 2>/dev/null || echo "Stats unavailable")
+        local choice
+        choice=$($TUI \
+            --title "${TITLE}" \
+            --cancel-button "Exit" \
+            --menu "${sysinfo}" \
+            $H $W 6 \
+            "1" " Packages       — install, remove, search" \
+            "2" " RAM Cache      — speed up file access" \
+            "3" " Rollback       — undo last package change" \
+            "4" " Monitor        — btop / htop / iotop" \
+            "5" " System         — info, disk, files, power" \
+            "6" " Shell          — open a terminal" \
+            3>&1 1>&2 2>&3) || break
+
+        case "${choice}" in
+            1) menu_packages ;;
+            2) menu_cache ;;
+            3) menu_rollback ;;
+            4) menu_monitor ;;
+            5) menu_system ;;
+            6) clear; echo "Type 'nim-dash' to return."; exec ${SHELL:-/bin/sh} ;;
+        esac
+    done
+    clear
+}
+
+main_menu

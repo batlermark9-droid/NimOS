@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# nim-desktop: install or switch a desktop environment.   nim-desktop [de]   |   nim-desktop gpu
+set -euo pipefail
+# shellcheck disable=SC1091
+source /usr/local/lib/nimos/nim-common.sh
+CYAN='\033[0;36m'; GREEN='\033[0;32m'; BOLD='\033[1m'; RESET='\033[0m'
+
+if [[ "${1:-}" == gpu ]]; then
+    gpu_detect
+    echo -e "${BOLD}Graphics hardware${RESET}"; echo "${GPU_LIST:-  (none found)}"
+    echo; echo -e "${BOLD}Driver in use${RESET}"
+    lspci -k 2>/dev/null | grep -A3 -E 'VGA|3D|Display' | grep -E 'VGA|3D|Display|driver in use' || true
+    if [[ $GPU_NVIDIA -eq 1 ]]; then
+        echo; echo -e "${BOLD}NVIDIA${RESET}"
+        command -v nvidia-smi >/dev/null && nvidia-smi -L 2>/dev/null || echo "  nvidia-smi found no GPU yet (reboot after installing the driver)"
+        echo "  Run a program on the NVIDIA GPU:  prime-run <program>"
+    fi
+    exit 0
+fi
+
+if [[ $EUID -ne 0 ]]; then exec sudo "$0" "$@"; fi
+
+de="${1:-}"
+if [[ -z $de ]]; then
+    echo -e "${BOLD}${CYAN}Choose a desktop${RESET}"
+    opts=(xfce plasma gnome lxqt mate cinnamon sway)
+    for i in "${!opts[@]}"; do echo "  $((i+1))) $(desktop_label "${opts[$i]}")"; done
+    echo "  q) Cancel"
+    read -r -p "Choice: " pick
+    [[ $pick =~ ^[1-7]$ ]] || { echo "Nothing installed."; exit 0; }
+    de="${opts[$((pick-1))]}"
+fi
+[[ -n "$(desktop_pkgs "$de")" ]] || { echo "Unknown desktop '$de'. Options: xfce plasma gnome lxqt mate cinnamon sway" >&2; exit 1; }
+
+echo -e "${CYAN}${BOLD}nim-desktop${RESET} Installing $(desktop_label "$de")..."
+# shellcheck disable=SC2046
+pacman -S --needed $(desktop_pkgs "$de")
+desktop_extra_config "$de" ""
+dm="$(desktop_dm "$de")"
+[[ -n $dm ]] && systemctl enable --force "$dm.service"
+echo -e "${GREEN}✓${RESET} Done. Reboot to start it:  reboot"

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# nim-aur: install the "yay" AUR helper so you can get Google Chrome, Spotify, etc.
+set -euo pipefail
+CYAN='\033[0;36m'; GREEN='\033[0;32m'; BOLD='\033[1m'; RESET='\033[0m'
+
+if [[ $EUID -eq 0 ]]; then
+    echo "Run this as your normal user (not root, not sudo): nim-aur" >&2; exit 1
+fi
+if command -v yay >/dev/null; then
+    echo -e "${GREEN}✓${RESET} yay is already installed."
+else
+    echo -e "${CYAN}${BOLD}nim-aur${RESET} Installing build tools and yay (a few minutes)..."
+    sudo pacman -S --needed --noconfirm base-devel git
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    git clone https://aur.archlinux.org/yay-bin.git "$tmp/yay-bin"
+    (cd "$tmp/yay-bin" && makepkg -si --noconfirm)
+    echo -e "${GREEN}✓${RESET} yay installed."
+fi
+echo
+echo "  Google Chrome:   yay -S google-chrome"
+echo "  Search the AUR:  yay <name>"

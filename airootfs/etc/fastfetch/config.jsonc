@@ -1,0 +1,18 @@
+{
+  "logo": { "source": "/etc/nim/logo.txt", "type": "file", "color": { "1": "cyan" } },
+  "display": { "separator": "  ", "color": "cyan" },
+  "modules": [
+    "title", "separator",
+    { "type": "os",      "key": " OS     " },
+    { "type": "host",    "key": " Laptop " },
+    { "type": "kernel",  "key": " Kernel " },
+    { "type": "uptime",  "key": " Uptime " },
+    { "type": "shell",   "key": " Shell  " },
+    { "type": "cpu",     "key": " CPU    " },
+    { "type": "memory",  "key": " RAM    " },
+    { "type": "disk",    "key": " Disk   ", "folders": "/" },
+    { "type": "battery", "key": " Battery" },
+    { "type": "localip", "key": " IP     " },
+    "separator", "colors"
+  ]
+}
