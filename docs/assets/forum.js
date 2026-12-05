@@ -202,7 +202,7 @@
     const b = e.target.closest('[data-cat]');
     if (!b) return;
     state.cat = b.dataset.cat;
-    if (location.hash) location.hash = ''; else renderList();
+    if (location.hash !== '#forum') location.hash = 'forum'; else renderList();
     renderCats();
   };
 
@@ -249,7 +249,7 @@
     $('#newThread').onclick = newThread;
     if ($('#emptyNew')) $('#emptyNew').onclick = newThread;
     document.querySelectorAll('.thread').forEach((el) => {
-      const open = () => (location.hash = 't=' + el.dataset.id);
+      const open = () => (location.hash = 'forum/t=' + el.dataset.id);
       el.onclick = open;
       el.onkeydown = (e) => { if (e.key === 'Enter') open(); };
     });
@@ -268,7 +268,7 @@
         const row = await store.createThread({ category: $('#tCat').value, title, body, author: me.name, color: me.color });
         $('#tTitle').value = ''; $('#tBody').value = '';
         await loadThreads();
-        location.hash = 't=' + row.id;
+        location.hash = 'forum/t=' + row.id;
         toast('Posted!');
       } catch (e) { toast('Could not post: ' + e.message.slice(0, 80)); }
     };
@@ -292,7 +292,7 @@
     $('#main').innerHTML = '<div class="empty">Loading…</div>';
     let data;
     try { data = await store.getThread(id); } catch (e) { data = null; }
-    if (!data) { $('#main').innerHTML = '<button class="back" onclick="location.hash=\'\'">← All discussions</button><div class="empty">That discussion was not found.</div>'; return; }
+    if (!data) { $('#main').innerHTML = '<button class="back" onclick="location.hash=\'forum\'">← All discussions</button><div class="empty">That discussion was not found.</div>'; return; }
     const { thread: t, replies } = data;
     document.title = `${t.title} · NimOS Forum`;
 
@@ -311,7 +311,7 @@
         </div>
       </div>`;
 
-    $('#back').onclick = () => { state.cat = t.category; renderCats(); location.hash = ''; };
+    $('#back').onclick = () => { state.cat = t.category; renderCats(); location.hash = 'forum'; };
     $('#sendReply').onclick = async () => {
       if (!me && !(await askName())) return;
       const body = $('#replyBody').value.trim();
@@ -337,8 +337,22 @@
     });
   }
 
+  // The forum lives inside index.html: #forum shows the list, #forum/t=<id> a discussion.
+  // Any other address shows the main site.
+  const SITE_TITLE = document.title;
   function route() {
-    const m = location.hash.match(/^#t=(.+)$/);
+    const h = location.hash;
+    const inForum = h === '#forum' || h.startsWith('#forum/');
+    document.body.classList.toggle('in-forum', inForum);
+    document.querySelectorAll('.nav-links a').forEach((a) => a.classList.toggle('active', inForum && a.getAttribute('href') === '#forum'));
+    document.querySelector('.nav-links').classList.remove('open');
+    if (!inForum) {
+      document.title = SITE_TITLE;
+      const target = h.length > 1 && document.getElementById(decodeURIComponent(h.slice(1)));
+      if (target) target.scrollIntoView(); else scrollTo(0, 0);
+      return;
+    }
+    const m = h.match(/^#forum\/t=(.+)$/);
     if (m) renderThread(decodeURIComponent(m[1]));
     else { document.title = 'Forum · NimOS'; renderList(); }
     scrollTo(0, 0);

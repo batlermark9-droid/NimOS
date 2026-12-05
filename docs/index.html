@@ -24,12 +24,13 @@
       <a href="#desktops">Desktops</a>
       <a href="#install">Install</a>
       <a href="#tools">nim tools</a>
-      <a href="forum.html">Forum</a>
+      <a href="#forum">Forum</a>
       <a href="https://github.com/batlermark9-droid/ArchBasedNIm">GitHub ↗</a>
     </div>
   </div>
 </nav>
 
+<div class="site-view">
 <header class="wrap hero">
   <div>
     <span class="pill"><b>v1.0.0</b> Rolling release on Arch Linux</span>
@@ -37,7 +38,7 @@
     <p class="lead">NimOS is a fast, minimal Linux built on Arch. You get a live USB, a guided installer that checks everything before it touches your disk, and the <code>nim-*</code> tools for daily use.</p>
     <div class="cta">
       <a class="btn btn-primary" href="#download">Get NimOS ↓</a>
-      <a class="btn" href="forum.html">Join the forum →</a>
+      <a class="btn" href="#forum">Join the forum →</a>
     </div>
     <div class="hero-meta"><span>pacman + AUR</span><span>NVIDIA RTX 20–50</span><span>7 desktops</span></div>
   </div>
@@ -124,13 +125,72 @@
   </div>
 </section>
 
+</div><!-- /site-view -->
+
+<!-- ================= forum (shown at #forum) ================= -->
+<div class="forum-view">
+<div class="wrap forum">
+  <aside class="side">
+    <div class="box">
+      <h4>You</h4>
+      <div class="me" id="me"></div>
+      <button class="btn btn-sm" style="margin-top:12px;width:100%;justify-content:center" id="editName">Change name</button>
+    </div>
+    <div class="box">
+      <h4>Categories</h4>
+      <div id="cats"></div>
+    </div>
+    <div id="modeNote"></div>
+  </aside>
+
+  <main id="main"></main>
+</div>
+
+<!-- name dialog -->
+<dialog id="nameDlg">
+  <form method="dialog" id="nameForm">
+    <h3>Pick a display name</h3>
+    <p class="hint" style="margin-top:0">This name appears on everything you post. No account or email needed.</p>
+    <label for="nameInput">Name</label>
+    <input id="nameInput" maxlength="24" minlength="2" required placeholder="e.g. archwizard">
+    <label>Color</label>
+    <div id="swatches" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+    <div class="row">
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn btn-primary" value="ok">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- new thread dialog -->
+<dialog id="threadDlg">
+  <form method="dialog" id="threadForm">
+    <h3>Start a discussion</h3>
+    <label for="tCat">Category</label>
+    <select id="tCat"></select>
+    <label for="tTitle">Title</label>
+    <input id="tTitle" maxlength="120" minlength="3" required placeholder="What's on your mind?">
+    <label for="tBody">Message</label>
+    <textarea id="tBody" maxlength="8000" required placeholder="Details, logs, screenshots links… Use `backticks` for commands and ``` for code blocks."></textarea>
+    <div class="row">
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn btn-primary" value="ok">Post</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+</div><!-- /forum-view -->
+
 <footer>
   <div class="wrap">
     <div><span class="brand"><span class="brand-mark">N</span> NimOS</span><p style="margin:10px 0 0">A fast, minimal Linux built on Arch. Not affiliated with Arch Linux.</p></div>
-    <div style="display:flex;gap:22px;align-items:center"><a href="forum.html">Forum</a><a href="#install">Install guide</a><a href="https://github.com/batlermark9-droid/ArchBasedNIm">GitHub</a></div>
+    <div style="display:flex;gap:22px;align-items:center"><a href="#forum">Forum</a><a href="#install">Install guide</a><a href="https://github.com/batlermark9-droid/ArchBasedNIm">GitHub</a></div>
   </div>
 </footer>
 
 <script src="assets/site.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/forum.js"></script>
 </body>
 </html>

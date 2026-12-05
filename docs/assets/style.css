@@ -284,3 +284,7 @@ dialog h3 { margin: 0 0 4px; }
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* one page: the site and the forum swap places at #forum */
+body.in-forum .site-view { display: none; }
+body:not(.in-forum) .forum-view { display: none; }
