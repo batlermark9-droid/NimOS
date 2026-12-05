@@ -79,7 +79,8 @@
         ...opts,
         headers: {
           apikey: cfg.supabaseAnonKey,
-          Authorization: `Bearer ${cfg.supabaseAnonKey}`,
+          // Older "anon" keys are JWTs and also go in Authorization; newer sb_publishable_ keys only in apikey.
+          ...(cfg.supabaseAnonKey.startsWith('eyJ') ? { Authorization: `Bearer ${cfg.supabaseAnonKey}` } : {}),
           'Content-Type': 'application/json',
           Prefer: 'return=representation',
           ...(opts.headers || {}),
